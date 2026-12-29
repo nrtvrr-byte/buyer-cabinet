@@ -15,7 +15,6 @@ export interface OrderItem {
 /** Позиция, по которой есть предложение: цена и товар точно заполнены. */
 export interface PricedItem extends OrderItem {
   supplierName: string;
-  supplierSku: string;
   unitPriceKopecks: number;
   lineTotalKopecks: number;
 }
@@ -33,16 +32,18 @@ export function sumKopecks(items: OrderItem[]): number {
 }
 
 export interface ShippingGroup {
-  eta: string;
+  /** null, если поставщик ещё не назвал срок. */
+  eta: string | null;
   items: PricedItem[];
 }
 
-/** Сроки у товаров разные, поэтому заказ едет частями. */
+/** Сроки у товаров разные, поэтому заказ едет частями. Товары без срока идут последней частью. */
 export function groupByShipping(items: OrderItem[]): ShippingGroup[] {
-  const groups = new Map<string, PricedItem[]>();
+  const groups = new Map<string | null, PricedItem[]>();
   for (const item of items.filter(isPriced)) {
-    if (!item.shippingEta) continue;
     groups.set(item.shippingEta, [...(groups.get(item.shippingEta) ?? []), item]);
   }
-  return [...groups].map(([eta, grouped]) => ({ eta, items: grouped }));
+  return [...groups]
+    .map(([eta, grouped]) => ({ eta, items: grouped }))
+    .sort((a, b) => Number(a.eta === null) - Number(b.eta === null));
 }

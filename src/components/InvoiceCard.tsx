@@ -1,8 +1,9 @@
 import { paymentCopy } from '../domain/copy';
 import { formatMoney } from '../domain/format';
 import type { OrderItem } from '../domain/order';
-import { order, sumKopecks } from '../domain/order';
+import { sumKopecks } from '../domain/order';
 import type { OrderState } from '../domain/workflow';
+import { InvoiceLink } from './InvoiceLink';
 
 export function InvoiceCard({ state, items }: { state: OrderState; items: OrderItem[] }) {
   const copy = paymentCopy(state, items);
@@ -15,15 +16,7 @@ export function InvoiceCard({ state, items }: { state: OrderState; items: OrderI
       <p className="caption">{copy.caption}</p>
       <p className={`pay pay-${copy.tone}`}>{copy.status}</p>
       {copy.note && <p className="note">{copy.note}</p>}
-      {copy.invoiceLabel && (
-        <a
-          className={copy.tone === 'due' ? 'btn' : 'btn btn-quiet'}
-          href={`./${order.invoice.filename}`}
-          download={`Счёт ${order.invoice.number}.pdf`}
-        >
-          {copy.invoiceLabel}
-        </a>
-      )}
+      {copy.invoice && <InvoiceLink kind={copy.invoice} />}
     </section>
   );
 }

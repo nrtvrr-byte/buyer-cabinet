@@ -1,30 +1,37 @@
-import type { DemoId } from '../domain/workflow';
-import { DEMO_STATES } from '../domain/workflow';
+import type { OrderState } from '../domain/workflow';
+import { DEMO_STATES, findDemo } from '../domain/workflow';
 
 interface Props {
-  current: DemoId | undefined;
-  onSelect: (id: DemoId) => void;
+  current: OrderState;
+  onSelect: (state: OrderState) => void;
 }
+
+const TABS = DEMO_STATES.filter((demo) => 'label' in demo);
 
 /** Панель для проверяющего: в рабочем кабинете её не будет. */
 export function DemoBar({ current, onSelect }: Props) {
+  // У поиска замены и отказа ждать своей кнопки нет, подсвечиваем этап, к которому они относятся
+  const active = findDemo(current) ?? current.stage;
+  const isActive = (id: string) => id === active || active.startsWith(`${id}-`);
+  const select = (id: string) => onSelect(TABS.find((demo) => demo.id === id)!.state);
+
   return (
-    <div className="demo" role="group" aria-label="Просмотр прототипа на разных этапах">
+    <aside className="demo" aria-label="Просмотр прототипа на разных этапах">
       <p id="demo-label">Прототип. Показать этап:</p>
       <div className="demo-buttons">
-        {DEMO_STATES.map(({ id, label }) => (
-          <button key={id} type="button" aria-pressed={id === current} onClick={() => onSelect(id)}>
+        {TABS.map(({ id, label }) => (
+          <button key={id} type="button" aria-pressed={isActive(id)} onClick={() => select(id)}>
             {label}
           </button>
         ))}
       </div>
-      <select aria-labelledby="demo-label" value={current} onChange={(e) => onSelect(e.target.value as DemoId)}>
-        {DEMO_STATES.map(({ id, label }) => (
+      <select aria-labelledby="demo-label" value={TABS.find(({ id }) => isActive(id))?.id} onChange={(e) => select(e.target.value)}>
+        {TABS.map(({ id, label }) => (
           <option key={id} value={id}>
             {label}
           </option>
         ))}
       </select>
-    </div>
+    </aside>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DemoBar } from './components/DemoBar';
 import { InvoiceCard } from './components/InvoiceCard';
 import { ItemsTable } from './components/ItemsTable';
@@ -6,58 +6,46 @@ import { OrderDetails } from './components/OrderDetails';
 import { PipeProgress } from './components/PipeProgress';
 import { StatusPanel } from './components/StatusPanel';
 import { order, orderItems } from './domain/order';
-import type { OrderItem } from './domain/order';
-import type { Action, DemoId, OrderState } from './domain/workflow';
-import { DEFAULT_DEMO, DEMO_STATES, findDemo, reduce } from './domain/workflow';
+import type { Action, OrderState } from './domain/workflow';
+import { fromHash, reduce, toHash, visibleItems } from './domain/workflow';
 
-/** Состояние хранится в адресе (#approval), поэтому на любой этап можно дать ссылку. */
-function stateFromHash(): OrderState {
-  const id = window.location.hash.slice(1);
-  const demo = DEMO_STATES.find((d) => d.id === id) ?? DEMO_STATES.find((d) => d.id === DEFAULT_DEMO)!;
-  return demo.state;
-}
+/** Второй щелчок двойного нажатия не должен попасть в кнопку следующего этапа. */
+const CLICK_PAUSE_MS = 700;
 
-/** Пока заявку только приняли, предложений поставщиков ещё нет. */
-function visibleItems(state: OrderState): OrderItem[] {
-  if (state.stage !== 'received') return orderItems;
-  return orderItems.map((item) => ({
-    ...item,
-    supplierName: null,
-    supplierSku: null,
-    unitPriceKopecks: null,
-    lineTotalKopecks: null,
-    shippingEta: null,
-  }));
-}
+/** Состояние хранится в адресе (#approval): работают ссылки на этап, обновление страницы и кнопка «Назад». */
+const stateFromAddress = () => fromHash(window.location.hash, orderItems);
 
 export function App() {
-  const [state, setState] = useState<OrderState>(stateFromHash);
+  const [state, setState] = useState<OrderState>(stateFromAddress);
+  const statusTitle = useRef<HTMLHeadingElement>(null);
+  const changedAt = useRef(0);
 
   useEffect(() => {
-    const onHashChange = () => setState(stateFromHash());
+    const onHashChange = () => setState(stateFromAddress());
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  const items = visibleItems(state);
+  const items = visibleItems(state, orderItems);
 
-  const dispatch = (action: Action) => {
-    const next = reduce(state, action);
+  const show = (next: OrderState) => {
+    const hash = toHash(next);
+    if (hash !== toHash(state)) window.history.pushState(null, '', `#${hash}`);
     setState(next);
-    const id = findDemo(next);
-    // replaceState не вызывает hashchange, поэтому выбор покупателя не сбрасывается
-    if (id) window.history.replaceState(null, '', `#${id}`);
-    window.scrollTo({ top: 0 });
   };
 
-  const showDemo = (id: DemoId) => {
-    window.history.replaceState(null, '', `#${id}`);
-    setState(stateFromHash());
+  const dispatch = (action: Action) => {
+    if (performance.now() - changedAt.current < CLICK_PAUSE_MS) return;
+    changedAt.current = performance.now();
+    show(reduce(state, action));
+    // Нажатая кнопка исчезает вместе с этапом, поэтому фокус переводим на новый статус
+    window.scrollTo({ top: 0 });
+    statusTitle.current?.focus({ preventScroll: true });
   };
 
   return (
     <>
-      <DemoBar current={findDemo(state)} onSelect={showDemo} />
+      <DemoBar current={state} onSelect={show} />
       <header className="top">
         <h1>Заявка № {order.number}</h1>
         <p>{order.payer.name}</p>
@@ -65,12 +53,12 @@ export function App() {
       <main>
         <div className="summary">
           <div className="summary-main">
-            <StatusPanel state={state} items={items} dispatch={dispatch} />
+            <StatusPanel state={state} items={items} dispatch={dispatch} titleRef={statusTitle} />
             <PipeProgress state={state} items={items} />
           </div>
           <InvoiceCard state={state} items={items} />
         </div>
-        <ItemsTable state={state} items={items} />
+        <ItemsTable state={state} items={items} dispatch={dispatch} />
         <OrderDetails state={state} items={items} />
       </main>
       <footer>Учебный прототип. Реквизиты и счёт вымышленные, оплачивать их нельзя.</footer>

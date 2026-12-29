@@ -16,8 +16,8 @@ export function OrderDetails({ state, items }: { state: OrderState; items: Order
         ) : (
           <ol className="parts">
             {groups.map((group, index) => (
-              <li key={group.eta}>
-                <strong>{index < state.shippedParts ? 'Отгружено' : group.eta}</strong>
+              <li key={group.eta ?? 'none'}>
+                <strong>{index < state.shippedParts ? 'Отгружено' : (group.eta ?? 'Срок уточняем')}</strong>
                 <span>
                   {positions(group.items.length)}: № {group.items.map((item) => item.id).join(', ')}
                 </span>
